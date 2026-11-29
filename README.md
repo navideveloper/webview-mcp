@@ -23,23 +23,54 @@ if __name__ == "__main__":
 Start the MCP server over HTTP:
 
 ```bash
-python mcp-server.py --host 127.0.0.1 --port 8000
+python server.py --host 127.0.0.1 --port 8000
 ```
 
 ### CLI Arguments
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--show` | `bool` | `False` | Display the browser UI window |
-| `--session` | `bool` | `False` | Save cookies and session state |
+| `--show` | flag | off | Display the browser UI window |
+| `--session` | flag | off | Save cookies and session state |
 | `--host` | `str` | `127.0.0.1` | HTTP server host address |
 | `--port` | `int` | `8000` | HTTP server port number |
 
 ## Available MCP Tools
 
-* **Navigation**: `open`, `page`, `back`, `forward`, `reload`, `scroll_down`, `wait`
-* **Extraction**: `content`, `links`, `extract`, `attribute`, `html`
-* **Interaction**: `click`, `fill`, `submit`
+* **Navigation**: `open`, `page`, `back`, `forward`, `reload`
+* **Exploring**: `outline`, `search`, `elements`
+* **Reading**: `read`, `extract`, `links`, `attribute`, `html`
+* **Interaction**: `click`, `fill`, `select`, `press`, `submit`, `scroll`, `wait`
+
+### Selectors
+
+Every `selector` argument accepts:
+
+* a CSS selector — `#search`, `button[type='submit']`
+* `text=<visible text>` — `text=Log in` (case-insensitive; also matches placeholder and aria-label)
+* `ref=<N>` — a number returned by `outline`, `search` or `elements` (valid until the page changes)
+
+### Saving context
+
+Agents should not read whole pages. The intended flow is:
+
+```
+open → outline / search → read(selector) → click / fill / press
+```
+
+Long results from `read` and `html` are paged (`max_chars`, default 3000):
+the end of the result shows the `offset` to pass for the next part.
+
+## Testing
+
+Start the server, then run the test client in another terminal:
+
+```bash
+uv run server.py
+uv run test/test.py
+```
+
+It opens https://jadval.adu.uz and prints what `outline` and `elements` return.
 
 ## Client Example
 
@@ -59,9 +90,9 @@ async def main() -> None:
         await client.call_tool("fill", {"selector": "#search_stats", "text": "salokhiddinov", "clear": True})
         await client.call_tool("click", {"selector": "button[type='submit']", "navigates": False})
         
-        # Wait for results table and extract text
+        # Wait for results table and read its text
         await client.call_tool("wait", {"selector": "table", "timeout": 15.0})
-        result = await client.call_tool("extract", {"selector": "table"})
+        result = await client.call_tool("read", {"selector": "table"})
         
         print("Scraped Data:", result.content)
 

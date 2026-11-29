@@ -10,7 +10,7 @@ async def main() -> None:
             ("fill", {"selector": "#search_stats", "text": "salokhiddinov", "clear": True}),
             ("click", {"selector": "button[type='submit'].btn", "navigates": False}),
             ("wait", {"selector": "table", "timeout": 15.0}),
-            ("extract", {"selector": "table"}),
+            ("read", {"selector": "table"}),
         ]
 
         last_result = None

@@ -31,4 +31,4 @@ uv sync
 
 echo "[INFO] Starting MCP server..."
 
-uv run server.py --show True
+uv run server.py --show

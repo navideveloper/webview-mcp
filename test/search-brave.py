@@ -13,7 +13,8 @@ async def main() -> None:
             ("wait", {"selector": "button.button", "timeout": 15.0}),
             ("click", {"selector": "button.button"}),
             ("wait", {"selector": "section[id='mixed-main']", "timeout": 15.0}),
-            ("html", {"selector": "section[id='mixed-main']"}),
+            # HTML butunligicha kerak (BeautifulSoup uchun) — standart 3000 belgili bo'lak yetmaydi.
+            ("html", {"selector": "section[id='mixed-main']", "max_chars": 500_000}),
         ]
 
         last_result = None

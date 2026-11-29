@@ -21,4 +21,4 @@ browser-automation = "server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["browser"]
-include = ["server.py", "cleint-example.py"]
+include = ["server.py"]
