@@ -26,9 +26,9 @@ BLANK_PAGE = "<!doctype html><title></title>"
 START_TIMEOUT = 20.0
 
 # Har bir JS chaqiruvida `H` nomi bilan mavjud yordamchilar.
-#   H.find(sel) — selektor bo'yicha elementlar: `ref=N` (get_elements / find_text raqami),
-#                 `text=...` (ko'rinadigan matn, katta-kichik harf farqsiz) yoki oddiy CSS.
-#   H.ref(el)   — elementga doimiy raqam beradi (`data-mcp-ref` atributi).
+#   H.find(t)  — elementlar ro'yxati; `t` uchtadan biri: {ref: N} (outline / search / elements raqami),
+#                {text: "..."} (ko'rinadigan matn, katta-kichik harf farqsiz) yoki {css: "..."}.
+#   H.ref(el)  — elementga doimiy raqam beradi (`data-mcp-ref` atributi).
 HELPERS = """(() => {
     const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
     const clean = s => String(s || '').replace(/\\s+/g, ' ').trim();
@@ -47,11 +47,9 @@ HELPERS = """(() => {
         const shown = hits.filter(visible);
         return shown.length ? shown : hits;
     };
-    const find = sel => {
-        if (sel.startsWith('text=')) return byText(sel.slice(5));
-        if (sel.startsWith('ref=')) sel = `[data-mcp-ref="${sel.slice(4).trim()}"]`;
-        return Array.from(document.querySelectorAll(sel));
-    };
+    const find = t => t.ref != null ? Array.from(document.querySelectorAll(`[data-mcp-ref="${t.ref}"]`))
+        : t.text != null ? byText(t.text)
+        : Array.from(document.querySelectorAll(t.css));
     return {clean, label, visible, ref, attr, byText, find};
 })()"""
 
@@ -92,6 +90,28 @@ KEY_CODES = {
     "Enter": 13, "Escape": 27, "Tab": 9, "Backspace": 8, " ": 32,
     "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39, "ArrowDown": 40,
 }
+
+
+# Elementni ko'rsatish: satr — CSS selektor; lug'at — {"ref": 4}, {"text": "Login"} yoki {"css": "#id"}.
+Target = str | dict[str, Any]
+
+
+def _target(target: Target) -> dict[str, Any]:
+    """Target'ni tekshiradi va JS uchun aniq bitta kalitli obyektga aylantiradi."""
+    if isinstance(target, str):
+        return {"css": target}
+    given = {k: v for k, v in target.items() if v is not None}
+    if len(given) != 1 or not given.keys() <= {"ref", "text", "css"}:
+        raise ValueError("Give exactly one of: ref, text, selector")
+    if "ref" in given and (isinstance(given["ref"], bool) or not isinstance(given["ref"], int)):
+        raise ValueError(f"ref butun son bo'lishi kerak: {given['ref']!r}")
+    return given
+
+
+def _describe(target: Target) -> str:
+    """Xato xabarlari uchun: `ref=4`, `text="Login"` yoki CSS selektorning o'zi."""
+    (kind, value), = _target(target).items()
+    return {"ref": f"ref={value}", "text": f'text="{value}"', "css": value}[kind]
 
 
 def _same_document(a: str, b: str) -> bool:
@@ -156,18 +176,18 @@ class Browser:
         Funksiya ichida `H` yordamchilari mavjud (qarang: HELPERS)."""
         return self.js(f"((H) => ({fn})(...{json.dumps(args)}))({HELPERS})")
 
-    def _on(self, selector: str, fn: str, *args: Any) -> Any:
+    def _on(self, selector: Target, fn: str, *args: Any) -> Any:
         """`fn(element, *args)` ni elementda ishlatadi; element yo'q bo'lsa ElementNotFound."""
         result = self._call(
             "(sel, ...args) => {"
             "  const el = H.find(sel)[0];"
             f"  return el ? [({fn})(el, ...args)] : null;"
             "}",
-            selector,
+            _target(selector),
             *args,
         )
         if result is None:
-            raise ElementNotFound(f"Topilmadi: {selector}")
+            raise ElementNotFound(f"Topilmadi: {_describe(selector)}")
         return result[0]
 
     @contextmanager
@@ -218,7 +238,7 @@ class Browser:
         return list(unique.values())
 
     # -------------------------------------------------------- sahifani o'rganish
-    # Bu metodlar topgan elementlarga `ref` beradi — keyin selektor sifatida `ref=N` ishlatiladi.
+    # Bu metodlar topgan elementlarga `ref` beradi — keyin selektor o'rniga {"ref": N} ishlatiladi.
 
     def outline(self, limit: int = 60) -> list[dict[str, Any]]:
         """Sahifa xaritasi: sarlavhalar, bo'limlar, formalar, jadvallar (ichma-ichligi `depth` da)."""
@@ -325,10 +345,11 @@ class Browser:
 
     # --------------------------------------------------------------- elementlar
 
-    def exists(self, selector: str) -> bool:
-        return bool(self._call("(sel) => H.find(sel).length > 0", selector))
+    def exists(self, selector: Target) -> bool:
+        return bool(self._call("(sel) => H.find(sel).length > 0", _target(selector)))
 
-    def wait_for(self, selector: str, timeout: float = 10.0, interval: float = 0.2) -> None:
+    def wait_for(self, selector: Target, timeout: float = 10.0, interval: float = 0.2) -> None:
+        _target(selector)  # noto'g'ri target bo'lsa kutmasdan darhol xato
         deadline = time.monotonic() + timeout
         while True:
             # Sahifa almashayotganda JS vaqtincha ishlamasligi mumkin — keyingi urinishda qayta tekshiramiz.
@@ -336,39 +357,39 @@ class Browser:
                 if self.exists(selector):
                     return
             if time.monotonic() >= deadline:
-                raise BrowserTimeout(f"Element chiqmadi: {selector}")
+                raise BrowserTimeout(f"Element chiqmadi: {_describe(selector)}")
             time.sleep(interval)
 
-    def get_text(self, selector: str) -> str:
+    def get_text(self, selector: Target) -> str:
         return _tidy(self._on(selector, "el => el.innerText || el.textContent || ''"))
 
-    def get_html(self, selector: str) -> str:
+    def get_html(self, selector: Target) -> str:
         html = re.sub(r' data-mcp-ref="\d+"', "", self._on(selector, "el => el.innerHTML"))
         return re.sub(r'\s+', ' ', html).strip()
 
-    def get_attr(self, selector: str, name: str) -> str | None:
+    def get_attr(self, selector: Target, name: str) -> str | None:
         """Atribut qiymati; `href`, `src`, `value` kabilar uchun to'liq / joriy qiymat qaytadi."""
         return self._on(selector, "(el, name) => H.attr(el, name)", name)
 
-    def get_all(self, selector: str, attribute: str | None = None, limit: int = 50) -> list[str]:
+    def get_all(self, selector: Target, attribute: str | None = None, limit: int = 50) -> list[str]:
         """Selektorga mos barcha elementlarning matni (yoki `attribute` qiymati); bo'shlari tashlanadi."""
         return self._call(
             """(sel, name, limit) => H.find(sel)
                 .map(el => name ? H.attr(el, name) : H.clean(el.innerText || el.textContent))
                 .filter(v => v).slice(0, limit)""",
-            selector,
+            _target(selector),
             attribute,
             limit,
         ) or []
 
     # ------------------------------------------------------------------ amallar
 
-    def click(self, selector: str, *, navigates: bool = False, timeout: float = 30.0) -> None:
+    def click(self, selector: Target, *, navigates: bool = False, timeout: float = 30.0) -> None:
         """Elementni bosadi. Bosish yangi sahifaga olib borsa `navigates=True` bering."""
         with self._navigation(timeout) if navigates else nullcontext():
             self._on(selector, "el => { el.scrollIntoView({block: 'center'}); el.click(); }")
 
-    def type(self, selector: str, text: str, *, clear: bool = True) -> None:
+    def type(self, selector: Target, text: str, *, clear: bool = True) -> None:
         # Qiymat native setter orqali beriladi — React/Vue kabi freymvorklar o'zgarishni ko'radi.
         self._on(
             selector,
@@ -390,7 +411,7 @@ class Browser:
             clear,
         )
 
-    def submit(self, selector: str, *, navigates: bool = False, timeout: float = 30.0) -> None:
+    def submit(self, selector: Target, *, navigates: bool = False, timeout: float = 30.0) -> None:
         """Forma (yoki forma ichidagi element) ni yuboradi."""
         with self._navigation(timeout) if navigates else nullcontext():
             in_form = self._on(
@@ -403,9 +424,9 @@ class Browser:
                 }""",
             )
         if not in_form:
-            raise ValueError(f"Element formaga tegishli emas: {selector}")
+            raise ValueError(f"Element formaga tegishli emas: {_describe(selector)}")
 
-    def select(self, selector: str, choice: str) -> str:
+    def select(self, selector: Target, choice: str) -> str:
         """<select> dan variant tanlaydi (qiymati yoki ko'rinadigan matni bo'yicha); tanlangan matnni qaytaradi."""
         result = self._on(
             selector,
@@ -424,12 +445,12 @@ class Browser:
             choice,
         )
         if result.get("error"):
-            raise ValueError(f"Element <select> emas: {selector}")
+            raise ValueError(f"Element <select> emas: {_describe(selector)}")
         if "options" in result:
             raise ValueError(f"Variant topilmadi: {choice}. Mavjudlari: {', '.join(result['options'])}")
         return result["selected"]
 
-    def press(self, key: str, selector: str | None = None, *, navigates: bool = False, timeout: float = 30.0) -> None:
+    def press(self, key: str, selector: Target | None = None, *, navigates: bool = False, timeout: float = 30.0) -> None:
         """Klavish bosadi (Enter, Escape, Tab, ArrowDown...). `selector` berilmasa — fokusdagi elementga."""
         with self._navigation(timeout) if navigates else nullcontext():
             found = self._call(
@@ -453,12 +474,12 @@ class Browser:
                     }
                     return true;
                 }""",
-                selector,
+                None if selector is None else _target(selector),
                 key,
                 KEY_CODES.get(key, 0),
             )
             if not found:
-                raise ElementNotFound(f"Topilmadi: {selector}")
+                raise ElementNotFound(f"Topilmadi: {_describe(selector)}")
 
     def scroll(self, direction: str = "down") -> dict[str, int]:
         """Sahifani aylantiradi: down / up (bir ekran), top / bottom. Yangi holatni qaytaradi."""

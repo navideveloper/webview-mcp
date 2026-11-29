@@ -42,20 +42,22 @@ python server.py --host 127.0.0.1 --port 8000
 * **Reading**: `read`, `extract`, `links`, `attribute`, `html`
 * **Interaction**: `click`, `fill`, `select`, `press`, `submit`, `scroll`, `wait`
 
-### Selectors
+### Targeting an element
 
-Every `selector` argument accepts:
+Tools that act on an element take exactly one of three parameters:
 
-* a CSS selector — `#search`, `button[type='submit']`
-* `text=<visible text>` — `text=Log in` (case-insensitive; also matches placeholder and aria-label)
-* `ref=<N>` — a number returned by `outline`, `search` or `elements` (valid until the page changes)
+* `ref` — the number shown as `[ref=N]` by `outline`, `search` or `elements`: `click(ref=9)` (valid until the page changes)
+* `text` — visible text, case-insensitive; also matches placeholder and aria-label: `click(text="Log in")`
+* `selector` — a CSS selector: `click(selector="button[type='submit']")`
+
+Text typed by `fill` and the option chosen by `select` go in `value`: `fill(ref=7, value="2024")`.
 
 ### Saving context
 
 Agents should not read whole pages. The intended flow is:
 
 ```
-open → outline / search → read(selector) → click / fill / press
+open → outline / search → read(ref=N) → click / fill / press
 ```
 
 Long results from `read` and `html` are paged (`max_chars`, default 3000):
@@ -87,7 +89,7 @@ async def main() -> None:
         await client.call_tool("wait", {"selector": "#search_stats", "timeout": 15.0})
         
         # Fill search input and click submit
-        await client.call_tool("fill", {"selector": "#search_stats", "text": "salokhiddinov", "clear": True})
+        await client.call_tool("fill", {"selector": "#search_stats", "value": "salokhiddinov", "clear": True})
         await client.call_tool("click", {"selector": "button[type='submit']", "navigates": False})
         
         # Wait for results table and read its text

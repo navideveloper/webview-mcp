@@ -14,10 +14,11 @@ async def main() -> None:
             # open endi sahifa tinchlanguncha o'zi kutadi — fakultetlar darhol ko'rinishi kerak.
             ("open", {"url": "https://jadval.adu.uz"}),
             ("outline", {}),
+            ("read", {"ref": 2, "max_chars": 300}),  # outline'dagi [ref=2] main — raqam bilan o'qish
             ("elements", {"limit": 20}),
 
             # fill hali kutmaydi, shuning uchun bu yerda sleep qoldi.
-            ("fill", {"selector": "input[type=search]", "text": "2024"}),
+            ("fill", {"selector": "input[type=search]", "value": "2024"}),
             ("sleep", 2),
             ("outline", {}),
             ("elements", {"limit": 20}),

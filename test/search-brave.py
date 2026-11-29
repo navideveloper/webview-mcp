@@ -7,7 +7,7 @@ async def main() -> None:
         steps = [
             # ("open", {"url": "https://search.brave.com/"}),
             # ("wait", {"selector": "#searchbox", "timeout": 15.0}),
-            # ("fill", {"selector": "#searchbox", "text": "ob havo", "clear": True}),
+            # ("fill", {"selector": "#searchbox", "value": "ob havo", "clear": True}),
             # ("submit", {"selector": "#searchform", "navigates": True}),
             ("open", {"url": "https://search.brave.com/search?q=ob+havo+andijon"}),
             ("wait", {"selector": "button.button", "timeout": 15.0}),

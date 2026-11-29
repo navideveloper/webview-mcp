@@ -7,7 +7,7 @@ async def main() -> None:
         steps = [
             ("open", {"url": "https://adekvatserver.ru/stats?server=4"}),
             ("wait", {"selector": "#search_stats", "timeout": 15.0}),
-            ("fill", {"selector": "#search_stats", "text": "salokhiddinov", "clear": True}),
+            ("fill", {"selector": "#search_stats", "value": "salokhiddinov", "clear": True}),
             ("click", {"selector": "button[type='submit'].btn", "navigates": False}),
             ("wait", {"selector": "table", "timeout": 15.0}),
             ("read", {"selector": "table"}),
